@@ -135,7 +135,7 @@ The project includes 18 unit tests covering:
 - Original alias preservation
 - Invalid input handling
 
-**Latest GitHub Actions test result: 18 passed in 0.08s.**
+**Latest GitHub Actions test result: 18 tests passed successfully.**
 
 ## GitHub Actions
 
