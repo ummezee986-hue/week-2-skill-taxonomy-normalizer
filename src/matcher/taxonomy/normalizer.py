@@ -1,10 +1,21 @@
+
 import json
 import re
 from pathlib import Path
+from dataclasses import asdict, dataclass
 
 
-def _load_taxonomy() -> dict:
-    """Load the skill taxonomy from the project's data directory."""
+@dataclass
+class SkillExtraction:
+    """Structured result returned by the skill extraction process."""
+
+    canonical_skills: list[str]
+    matched_aliases: list[str]
+
+
+def _load_taxonomy() -> dict[str, list[str]]:
+    """Load and validate the skill taxonomy from the data directory."""
+
     current_file = Path(__file__).resolve()
 
     for parent in current_file.parents:
@@ -16,6 +27,17 @@ def _load_taxonomy() -> dict:
 
             if not isinstance(taxonomy, dict):
                 raise ValueError("Taxonomy must be a JSON object.")
+
+            for canonical, aliases in taxonomy.items():
+                if not isinstance(canonical, str) or not canonical.strip():
+                    raise ValueError("Canonical skill names must be non-empty strings.")
+
+                if not isinstance(aliases, list):
+                    raise ValueError("Each skill must have a list of aliases.")
+
+                for alias in aliases:
+                    if not isinstance(alias, str) or not alias.strip():
+                        raise ValueError("Every alias must be a non-empty string.")
 
             return taxonomy
 
@@ -32,55 +54,58 @@ def extract_skills(text: str) -> dict:
         text: Resume or job description text.
 
     Returns:
-        A dictionary containing:
-        - canonical_skills: unique, sorted canonical skill names.
-        - matched_aliases: original matched text from the input.
+        A dictionary containing unique sorted canonical skills
+        and the original matched aliases.
     """
+
     if not isinstance(text, str):
         raise TypeError("text must be a string.")
 
     if not text.strip():
-        return {
-            "canonical_skills": [],
-            "matched_aliases": [],
-        }
+        return asdict(
+            SkillExtraction(
+                canonical_skills=[],
+                matched_aliases=[],
+            )
+        )
 
     taxonomy = _load_taxonomy()
 
-    canonical_skills = set()
-    matched_aliases = {}
+    canonical_skills: set[str] = set()
+    matched_aliases: dict[str, str] = {}
 
     for canonical, aliases in taxonomy.items():
-        if not isinstance(canonical, str) or not isinstance(aliases, list):
-            raise ValueError(
-                "Each taxonomy entry must have a string name "
-                "and a list of aliases."
-            )
-
         for alias in aliases:
-            if not isinstance(alias, str) or not alias.strip():
-                raise ValueError("Every alias must be a non-empty string.")
 
-            # Match complete skill tokens without matching parts of words.
+            # Match complete skill tokens while supporting punctuation.
             pattern = (
                 r"(?<![A-Za-z0-9_+#.])"
                 + re.escape(alias)
                 + r"(?![A-Za-z0-9_+#])"
             )
 
-            matches = re.finditer(pattern, text, flags=re.IGNORECASE)
+            matches = re.finditer(
+                pattern,
+                text,
+                flags=re.IGNORECASE,
+            )
 
             for match in matches:
                 canonical_skills.add(canonical)
 
                 # Preserve the original spelling and capitalization.
                 raw_alias = match.group(0)
-                matched_aliases.setdefault(raw_alias.casefold(), raw_alias)
+                matched_aliases.setdefault(
+                    raw_alias.casefold(),
+                    raw_alias,
+                )
 
-    return {
-        "canonical_skills": sorted(canonical_skills),
-        "matched_aliases": sorted(
+    result = SkillExtraction(
+        canonical_skills=sorted(canonical_skills),
+        matched_aliases=sorted(
             matched_aliases.values(),
             key=lambda value: (value.casefold(), value),
         ),
-    }
+    )
+
+    return asdict(result)
