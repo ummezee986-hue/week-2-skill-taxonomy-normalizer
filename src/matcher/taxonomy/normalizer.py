@@ -65,7 +65,7 @@ def extract_skills(text: str) -> dict:
             pattern = (
                 r"(?<![A-Za-z0-9_+#.])"
                 + re.escape(alias)
-                + r"(?![A-Za-z0-9_+#.])"
+                + r"(?![A-Za-z0-9_+#])"
             )
 
             matches = re.finditer(pattern, text, flags=re.IGNORECASE)
