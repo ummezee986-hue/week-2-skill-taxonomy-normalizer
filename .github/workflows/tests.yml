@@ -31,3 +31,7 @@ jobs:
 
       - name: Run tests
         run: pytest
+        
+      - name: Validate development dataset
+        run: python eval/run_evaluation.py
+
