@@ -8,13 +8,18 @@ and identical mandatory skills for exploratory analysis only.
 
 import json
 import math
+import sys
 from collections import defaultdict
 from pathlib import Path
+
+# Add the repository root to Python's import path.
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from src.matcher.ranking.hybrid_matcher import rank_candidate
 
 
-ROOT = Path(__file__).resolve().parents[1]
 DATA_FILE = ROOT / "eval" / "dev_eval.jsonl"
 
 RELEVANT_THRESHOLD = 2
@@ -41,6 +46,11 @@ def load_records():
                     f"Invalid JSON on line {line_number}"
                 ) from error
 
+            if not isinstance(record, dict):
+                raise ValueError(
+                    f"Line {line_number} must be a JSON object."
+                )
+
             required = {
                 "pair_id",
                 "job_id",
@@ -50,11 +60,6 @@ def load_records():
                 "candidate_skills",
                 "relevance_score",
             }
-
-            if not isinstance(record, dict):
-                raise ValueError(
-                    f"Line {line_number} must be a JSON object."
-                )
 
             missing = required - record.keys()
             if missing:
@@ -132,7 +137,7 @@ def keyword_score(record):
 
 
 def hybrid_score(record):
-    """Calculate hybrid score using fields available in this dataset."""
+    """Calculate hybrid score using available dataset fields."""
     job = {
         "mandatory_skills": record["mandatory_skills"],
         "preferred_skills": [],
@@ -143,7 +148,11 @@ def hybrid_score(record):
     }
 
     result = rank_candidate(job, resume)
-    return result["score"]
+
+    if isinstance(result, dict):
+        return result["score"]
+
+    return result.score
 
 
 def dcg(relevances, k):
@@ -162,7 +171,6 @@ def calculate_ndcg(ranked_records):
     ]
 
     ideal = sorted(actual, reverse=True)
-
     ideal_dcg = dcg(ideal, NDCG_K)
 
     if ideal_dcg == 0:
@@ -172,7 +180,7 @@ def calculate_ndcg(ranked_records):
 
 
 def calculate_precision(ranked_records):
-    """Calculate Precision@5 only when at least five candidates exist."""
+    """Calculate Precision@5 when at least five candidates exist."""
     if len(ranked_records) < PRECISION_K:
         return None
 
@@ -185,7 +193,7 @@ def calculate_precision(ranked_records):
 
 
 def evaluate_ranker(groups, scoring_function):
-    """Calculate mean ranking metrics across eligible proxy groups."""
+    """Calculate mean metrics across eligible proxy groups."""
     precision_values = []
     ndcg_values = []
 
@@ -220,7 +228,7 @@ def evaluate_ranker(groups, scoring_function):
 
 
 def display_metric(value):
-    """Format a metric or display unavailable status."""
+    """Format a metric or show that it is unavailable."""
     return f"{value:.4f}" if value is not None else "N/A"
 
 
