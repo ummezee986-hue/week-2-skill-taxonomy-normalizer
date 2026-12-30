@@ -1,8 +1,8 @@
 
-"""Validate the development dataset for hybrid matcher evaluation."""
+"""Validate and audit the development dataset for hybrid matcher evaluation."""
 
 import json
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 
@@ -45,7 +45,6 @@ def load_dataset(path):
                 )
 
             missing = REQUIRED_FIELDS - record.keys()
-
             if missing:
                 raise ValueError(
                     f"Line {line_number} is missing fields: "
@@ -63,7 +62,6 @@ def load_dataset(path):
                 )
 
             score = record["relevance_score"]
-
             if (
                 isinstance(score, bool)
                 or not isinstance(score, int)
@@ -79,7 +77,6 @@ def load_dataset(path):
         raise ValueError("The development dataset is empty.")
 
     pair_ids = [record["pair_id"] for record in records]
-
     if len(pair_ids) != len(set(pair_ids)):
         raise ValueError("Duplicate pair_id values found.")
 
@@ -91,11 +88,13 @@ def calculate_skill_coverage(record):
     required = {
         skill.casefold()
         for skill in record["mandatory_skills"]
+        if isinstance(skill, str)
     }
 
     candidate = {
         skill.casefold()
         for skill in record["candidate_skills"]
+        if isinstance(skill, str)
     }
 
     if not required:
@@ -104,8 +103,37 @@ def calculate_skill_coverage(record):
     return len(required & candidate) / len(required)
 
 
+def audit_potential_groups(records):
+    """Audit similar role/skill groups without changing job identities."""
+    groups = defaultdict(list)
+
+    for record in records:
+        key = (
+            record["role_family"],
+            tuple(sorted(
+                skill.casefold()
+                for skill in record["mandatory_skills"]
+                if isinstance(skill, str)
+            )),
+        )
+        groups[key].append(record)
+
+    print("\nPotential shared evaluation groups:")
+    for (role, _), candidates in sorted(groups.items()):
+        print(f"{role}: {len(candidates)} records")
+
+    print(
+        "\nGroups with at least two records:",
+        sum(len(items) >= 2 for items in groups.values()),
+    )
+
+    print(
+        "NOTE: These are audit groups only, not verified shared job queries."
+    )
+
+
 def evaluate():
-    """Validate records and report available evaluation information."""
+    """Validate records and report evaluation readiness."""
     records = load_dataset(DEV_FILE)
 
     role_counts = Counter(
@@ -130,7 +158,7 @@ def evaluate():
     print("Development Dataset Validation")
     print("--------------------------------")
     print(f"Total records: {len(records)}")
-    print(f"Unique pair IDs: {len(set(r['pair_id'] for r in records))}")
+    print(f"Unique pair IDs: {len({r['pair_id'] for r in records})}")
     print(f"Unique job IDs: {len(job_counts)}")
     print(f"Average mandatory skill coverage: {average_coverage:.4f}")
 
@@ -143,21 +171,27 @@ def evaluate():
         print(f"Score {score}: {relevance_counts.get(score, 0)}")
 
     ranking_groups = sum(
-        1 for count in job_counts.values() if count >= 2
+        count >= 2 for count in job_counts.values()
     )
 
     print("\nRanking evaluation readiness:")
     print(f"Jobs with at least two candidates: {ranking_groups}")
 
+    audit_potential_groups(records)
+
     if ranking_groups == 0:
         print(
-            "Precision@5 and NDCG@10 cannot be calculated "
-            "validly because no job has multiple candidate resumes."
+            "\nRanking metrics NOT calculated: the dataset has no "
+            "verified job IDs with multiple candidate resumes."
+        )
+        print(
+            "A separate development ranking dataset with shared job IDs "
+            "and independently assigned relevance labels is required."
         )
     else:
         print(
-            "Multiple-candidate job groups exist. "
-            "Further ranking evaluation checks are required."
+            "\nMultiple-candidate job groups exist. "
+            "Validate their query and label consistency before scoring."
         )
 
 
