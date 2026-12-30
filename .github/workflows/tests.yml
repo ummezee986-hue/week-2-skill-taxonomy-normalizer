@@ -31,7 +31,9 @@ jobs:
 
       - name: Run tests
         run: pytest
-        
+
       - name: Validate development dataset
         run: python eval/run_evaluation.py
 
+      - name: Run exploratory ranker comparison
+        run: python eval/compare_rankers.py
