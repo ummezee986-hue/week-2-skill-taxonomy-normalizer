@@ -1,10 +1,15 @@
+
 name: Run Python Tests
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - week-3-hybrid-matcher
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - week-3-hybrid-matcher
 
 jobs:
   test:
@@ -26,3 +31,9 @@ jobs:
 
       - name: Run tests
         run: pytest
+
+      - name: Validate development dataset
+        run: python eval/run_evaluation.py
+
+      - name: Run exploratory ranker comparison
+        run: python eval/compare_rankers.py
